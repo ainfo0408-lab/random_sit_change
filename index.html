@@ -305,8 +305,9 @@
                 transition: none;
             }
 
+            /* 사용하지 않는 책상은 자리만 비워 두고 인쇄하지 않는다 */
             .seat.unused {
-                font-size: min(24pt, calc(42mm / var(--rows)));
+                visibility: hidden;
             }
 
             .grid:not(.many-cols) .role-badge {
