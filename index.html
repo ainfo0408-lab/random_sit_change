@@ -395,6 +395,7 @@
         <h1>✨ 1학년 4반 자리 배치 ✨</h1>
 
         <div class="controls" id="setupControls">
+            <label>학생 수<input type="number" id="countInput" min="1" max="50"></label>
             <label>행(세로 줄 수)<input type="number" id="rowsInput" min="1" max="10"></label>
             <label>열(가로 칸 수)<input type="number" id="colsInput" min="1" max="10"></label>
             <button id="doneBtn">배치 완료</button>
@@ -435,7 +436,14 @@
             separatedPairs: [],
             contact: '담임 선생님'
         };
-        const students = classData.students;
+        // 학생 수 설정에 맞춘 명단. 명단보다 많으면 '29번'처럼 번호로 채우고, 적으면 앞에서부터 쓴다.
+        let students = [];
+
+        function setStudentCount(count) {
+            students = Array.from({ length: count }, (_, i) => classData.students[i] || `${i + 1}번`);
+            renderRoster();
+        }
+
         document.getElementById('contact').textContent = classData.contact;
 
         // 인쇄용 명렬표에 넣을 임시 이름. 실제 이름은 students.js의 roster에 적는다.
@@ -448,6 +456,7 @@
 
         function renderRoster() {
             const names = classData.roster || SAMPLE_ROSTER;
+            document.getElementById('rosterBody').innerHTML = '';
             document.getElementById('roster').style.setProperty('--count', students.length);
             students.forEach((_, i) => {
                 const row = document.getElementById('rosterBody').insertRow();
@@ -463,22 +472,24 @@
         const printBtn = document.getElementById('printBtn');
         const editBtn = document.getElementById('editBtn');
         const doneBtn = document.getElementById('doneBtn');
+        const countInput = document.getElementById('countInput');
         const rowsInput = document.getElementById('rowsInput');
         const colsInput = document.getElementById('colsInput');
         const setupMessage = document.getElementById('setupMessage');
 
         const MAX_SIZE = 10;
+        const MAX_STUDENTS = 50;
         const LAYOUT_KEY = 'seatLayout';
 
-        // 책상 배치: 행·열 수와 사용하지 않는 책상('행,열', 0부터 시작)
+        // 책상 배치: 학생 수, 행·열 수와 사용하지 않는 책상('행,열', 0부터 시작)
         let layout = loadLayout();
         let editing = true;
         let seatElements = [];   // 사용하는 책상만
         let seatPositions = [];  // seatElements와 같은 순서의 행/열
 
-        function clampSize(value, fallback) {
+        function clampSize(value, fallback, max = MAX_SIZE) {
             const n = Math.floor(Number(value));
-            return n >= 1 ? Math.min(n, MAX_SIZE) : fallback;
+            return n >= 1 ? Math.min(n, max) : fallback;
         }
 
         // 지난번에 정한 배치를 불러온다. 없으면 기본 교실 배치(5행 6열, 왼쪽 위 2칸 제외)
@@ -489,16 +500,22 @@
                     return {
                         rows: clampSize(saved.rows, 5),
                         cols: clampSize(saved.cols, 6),
+                        count: clampSize(saved.count, classData.students.length, MAX_STUDENTS),
                         unused: new Set(saved.unused)
                     };
                 }
             } catch (e) { /* 저장된 값을 읽을 수 없으면 기본 배치를 쓴다 */ }
-            return { rows: 5, cols: 6, unused: new Set(['0,0', '0,1']) };
+            return { rows: 5, cols: 6, count: classData.students.length, unused: new Set(['0,0', '0,1']) };
         }
 
         function saveLayout() {
             try {
-                localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...layout, unused: [...layout.unused] }));
+                localStorage.setItem(LAYOUT_KEY, JSON.stringify({
+                    ...layout,
+                    // 명단 인원과 같으면 저장하지 않아, 나중에 명단을 고쳐도 그 인원을 따른다
+                    count: layout.count === classData.students.length ? undefined : layout.count,
+                    unused: [...layout.unused]
+                }));
             } catch (e) { /* 저장하지 못해도 이번 사용에는 지장이 없다 */ }
         }
 
@@ -636,7 +653,16 @@
             return null;
         }
 
-        // 행·열 입력
+        // 학생 수와 행·열 입력
+        countInput.value = layout.count;
+        countInput.addEventListener('input', () => {
+            layout.count = clampSize(countInput.value, layout.count, MAX_STUDENTS);
+            setStudentCount(layout.count);
+            render();
+        });
+        countInput.addEventListener('change', () => {
+            countInput.value = layout.count;
+        });
         rowsInput.value = layout.rows;
         colsInput.value = layout.cols;
         [[rowsInput, 'rows'], [colsInput, 'cols']].forEach(([input, name]) => {
@@ -657,7 +683,7 @@
         editBtn.addEventListener('click', () => setEditing(true));
         printBtn.addEventListener('click', () => window.print());
 
-        renderRoster();
+        setStudentCount(layout.count);
         setEditing(true);
 
         // Shuffle button click handler
