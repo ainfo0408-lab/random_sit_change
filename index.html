@@ -247,6 +247,11 @@
             }
         }
 
+        /* 명렬표는 인쇄할 때만 보인다 */
+        .roster {
+            display: none;
+        }
+
         /* 인쇄: 화면 디자인은 살리고 설정창과 버튼만 빼서 A4 가로 한 장에 맞춘다 */
         @page {
             size: A4 landscape;
@@ -261,6 +266,9 @@
             }
 
             body {
+                flex-direction: row;
+                align-items: stretch;
+                gap: 4mm;
                 width: 297mm;
                 height: 209mm;
                 min-height: 0;
@@ -278,11 +286,10 @@
                 display: flex;
                 flex-direction: column;
                 justify-content: space-between;
-                width: fit-content;
-                min-width: 215mm;
+                flex: none;
+                width: 215mm;
                 max-width: none;
                 height: 100%;
-                margin: 0 auto;
                 padding: 7mm 10mm;
                 backdrop-filter: none;
                 -webkit-backdrop-filter: none;
@@ -299,7 +306,7 @@
                 --gap: min(3.5mm, calc(18mm / var(--rows)));
                 --desk-h: min(28mm,
                         calc(116mm / var(--rows) - var(--gap)),
-                        calc((258mm + var(--gap)) / var(--cols) / 1.46 - var(--gap) / 1.46));
+                        calc((194mm + var(--gap)) / var(--cols) / 1.46 - var(--gap) / 1.46));
                 width: calc((var(--desk-h) * 1.46 + var(--gap)) * var(--cols) - var(--gap));
                 gap: var(--gap);
                 margin: 0 auto;
@@ -333,6 +340,50 @@
 
             .info {
                 padding: 2.5mm;
+            }
+
+            /* 오른쪽 명렬표: 학생 수에 맞춰 줄 높이와 글자 크기가 정해진다 */
+            .roster {
+                display: block;
+                flex: 1;
+                height: 100%;
+                overflow: hidden;
+                background: rgba(255, 255, 255, 0.7);
+                border-radius: 24px;
+                box-shadow: 0 10px 40px rgba(31, 38, 135, 0.15);
+            }
+
+            .roster table {
+                width: 100%;
+                height: 100%;
+                border-collapse: collapse;
+                table-layout: fixed;
+                text-align: center;
+                color: #2c3e50;
+                font-size: min(13pt, calc(118mm / var(--count)));
+                line-height: 1.2;
+            }
+
+            .roster thead th {
+                height: 12mm;
+                background: linear-gradient(to right, #2c3e50, #34495e);
+                color: #ecf0f1;
+                font-size: 14pt;
+                letter-spacing: 4px;
+            }
+
+            .roster tbody th {
+                width: 28%;
+                border-right: 1px solid #a9b4cc;
+                color: #764ba2;
+            }
+
+            .roster tbody td {
+                font-weight: 700;
+            }
+
+            .roster tbody tr + tr > * {
+                border-top: 1px solid #a9b4cc;
             }
         }
     </style>
@@ -368,6 +419,14 @@
         </div>
     </div>
 
+    <aside class="roster" id="roster">
+        <table>
+            <colgroup><col style="width: 28%"><col></colgroup>
+            <thead><tr><th colspan="2">명렬표</th></tr></thead>
+            <tbody id="rosterBody"></tbody>
+        </table>
+    </aside>
+
     <script src="students.js"></script>
     <script>
         // 명단과 배치 규칙은 students.js에서 불러온다. 파일이 없으면 가짜 이름으로 표시한다.
@@ -378,6 +437,26 @@
         };
         const students = classData.students;
         document.getElementById('contact').textContent = classData.contact;
+
+        // 인쇄용 명렬표에 넣을 임시 이름. 실제 이름은 students.js의 roster에 적는다.
+        const SAMPLE_ROSTER = [
+            '김OO', '이OO', '박OO', '최OO', '정OO', '강OO', '조OO',
+            '윤OO', '장OO', '임OO', '오OO', '신OO', '서OO', '권OO',
+            '황OO', '안OO', '송OO', '류OO', '홍OO', '전OO', '고OO',
+            '문OO', '손OO', '양OO', '배OO', '백OO', '허OO', '한OO'
+        ];
+
+        function renderRoster() {
+            const names = classData.roster || SAMPLE_ROSTER;
+            document.getElementById('roster').style.setProperty('--count', students.length);
+            students.forEach((_, i) => {
+                const row = document.getElementById('rosterBody').insertRow();
+                const number = document.createElement('th');
+                number.textContent = i + 1;
+                row.appendChild(number);
+                row.insertCell().textContent = names[i] || '';
+            });
+        }
 
         const gridElement = document.getElementById('seatGrid');
         const shuffleBtn = document.getElementById('shuffleBtn');
@@ -578,6 +657,7 @@
         editBtn.addEventListener('click', () => setEditing(true));
         printBtn.addEventListener('click', () => window.print());
 
+        renderRoster();
         setEditing(true);
 
         // Shuffle button click handler
