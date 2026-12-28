@@ -47,8 +47,47 @@
 
         .controls {
             display: flex;
+            flex-wrap: wrap;
+            align-items: center;
             justify-content: center;
+            gap: 16px;
             margin-bottom: 40px;
+        }
+
+        .controls[hidden] {
+            display: none;
+        }
+
+        .controls label {
+            font-weight: 700;
+            color: #2c3e50;
+        }
+
+        .controls input {
+            width: 70px;
+            margin-left: 6px;
+            padding: 10px;
+            font: inherit;
+            text-align: center;
+            border: 2px solid #b8a5d6;
+            border-radius: 10px;
+        }
+
+        .setup-message {
+            width: 100%;
+            text-align: center;
+            color: #4a5568;
+            line-height: 1.6;
+        }
+
+        .setup-message.error {
+            color: #c0392b;
+            font-weight: 700;
+        }
+
+        button.secondary:not(:disabled) {
+            background: white;
+            color: #764ba2;
         }
 
         button {
@@ -84,7 +123,6 @@
 
         .grid {
             display: grid;
-            grid-template-columns: repeat(6, 1fr);
             gap: 15px;
             margin-bottom: 40px;
         }
@@ -106,11 +144,24 @@
             user-select: none;
         }
 
-        .seat.hidden {
-            visibility: hidden;
+        .grid.many-cols .seat {
+            font-size: 1rem;
         }
 
-        .seat:not(.hidden):hover {
+        .grid.editing .seat {
+            cursor: pointer;
+        }
+
+        /* 사용하지 않는 책상 */
+        .seat.unused {
+            background: rgba(255, 255, 255, 0.35);
+            border: 2px dashed #a0aec0;
+            color: #c0392b;
+            font-size: 2rem;
+            box-shadow: none;
+        }
+
+        .seat:hover {
             transform: scale(1.05);
             border-color: #764ba2;
             color: #764ba2;
@@ -203,8 +254,16 @@
     <div class="container">
         <h1>✨ 1학년 4반 자리 배치 ✨</h1>
 
-        <div class="controls">
+        <div class="controls" id="setupControls">
+            <label>행(세로 줄 수)<input type="number" id="rowsInput" min="1" max="10"></label>
+            <label>열(가로 칸 수)<input type="number" id="colsInput" min="1" max="10"></label>
+            <button id="doneBtn">배치 완료</button>
+            <div class="setup-message" id="setupMessage" aria-live="polite"></div>
+        </div>
+
+        <div class="controls" id="shuffleControls" hidden>
             <button id="shuffleBtn">자리 랜덤 배치하기 🎲</button>
+            <button id="editBtn" class="secondary">책상 배치 바꾸기</button>
         </div>
 
         <div class="grid" id="seatGrid">
@@ -223,7 +282,7 @@
     <script>
         // 명단과 배치 규칙은 students.js에서 불러온다. 파일이 없으면 가짜 이름으로 표시한다.
         const classData = window.CLASS_DATA || {
-            students: Array.from({ length: 28 }, (_, i) => `학생${i + 1}`),
+            students: Array.from({ length: 28 }, (_, i) => `${i + 1}번`),
             separatedPairs: [],
             contact: '담임 선생님'
         };
@@ -232,23 +291,115 @@
 
         const gridElement = document.getElementById('seatGrid');
         const shuffleBtn = document.getElementById('shuffleBtn');
-        let seatElements = [];
+        const editBtn = document.getElementById('editBtn');
+        const doneBtn = document.getElementById('doneBtn');
+        const rowsInput = document.getElementById('rowsInput');
+        const colsInput = document.getElementById('colsInput');
+        const setupMessage = document.getElementById('setupMessage');
 
-        function initGrid() {
-            gridElement.innerHTML = '';
-            seatElements = [];
+        const MAX_SIZE = 10;
+        const LAYOUT_KEY = 'seatLayout';
 
-            for (let i = 0; i < 30; i++) {
-                const seatDiv = document.createElement('div');
-                seatDiv.className = 'seat';
+        // 책상 배치: 행·열 수와 사용하지 않는 책상('행,열', 0부터 시작)
+        let layout = loadLayout();
+        let editing = true;
+        let seatElements = [];   // 사용하는 책상만
+        let seatPositions = [];  // seatElements와 같은 순서의 행/열
 
-                if (i === 0 || i === 1) {
-                    seatDiv.classList.add('hidden');
-                } else {
-                    seatElements.push(seatDiv);
+        function clampSize(value, fallback) {
+            const n = Math.floor(Number(value));
+            return n >= 1 ? Math.min(n, MAX_SIZE) : fallback;
+        }
+
+        // 지난번에 정한 배치를 불러온다. 없으면 기본 교실 배치(5행 6열, 왼쪽 위 2칸 제외)
+        function loadLayout() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY));
+                if (saved && Array.isArray(saved.unused)) {
+                    return {
+                        rows: clampSize(saved.rows, 5),
+                        cols: clampSize(saved.cols, 6),
+                        unused: new Set(saved.unused)
+                    };
                 }
-                gridElement.appendChild(seatDiv);
+            } catch (e) { /* 저장된 값을 읽을 수 없으면 기본 배치를 쓴다 */ }
+            return { rows: 5, cols: 6, unused: new Set(['0,0', '0,1']) };
+        }
+
+        function saveLayout() {
+            try {
+                localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...layout, unused: [...layout.unused] }));
+            } catch (e) { /* 저장하지 못해도 이번 사용에는 지장이 없다 */ }
+        }
+
+        function toggleDesk(key) {
+            if (!layout.unused.delete(key)) layout.unused.add(key);
+            render();
+            gridElement.querySelector(`[data-key="${key}"]`).focus();
+        }
+
+        // 현재 배치대로 책상을 그리고, 명단 순서대로 이름을 채운다
+        function render() {
+            gridElement.innerHTML = '';
+            gridElement.style.gridTemplateColumns = `repeat(${layout.cols}, minmax(0, 1fr))`;
+            gridElement.classList.toggle('many-cols', layout.cols > 8);
+            gridElement.classList.toggle('editing', editing);
+            seatElements = [];
+            seatPositions = [];
+
+            for (let row = 0; row < layout.rows; row++) {
+                for (let col = 0; col < layout.cols; col++) {
+                    const key = `${row},${col}`;
+                    const unused = layout.unused.has(key);
+                    const seatDiv = document.createElement('div');
+                    seatDiv.className = 'seat';
+                    seatDiv.dataset.key = key;
+
+                    if (unused) {
+                        seatDiv.classList.add('unused');
+                        seatDiv.textContent = '✕';
+                    } else {
+                        seatElements.push(seatDiv);
+                        seatPositions.push({ row, col });
+                    }
+
+                    if (editing) {
+                        seatDiv.tabIndex = 0;
+                        seatDiv.setAttribute('role', 'checkbox');
+                        seatDiv.setAttribute('aria-checked', unused);
+                        seatDiv.setAttribute('aria-label', `${row + 1}행 ${col + 1}열 사용 안 함`);
+                        seatDiv.addEventListener('click', () => toggleDesk(key));
+                        seatDiv.addEventListener('keydown', e => {
+                            if (e.key === ' ' || e.key === 'Enter') {
+                                e.preventDefault();
+                                toggleDesk(key);
+                            }
+                        });
+                    }
+                    gridElement.appendChild(seatDiv);
+                }
             }
+
+            updateGrid(students);
+            updateSetupMessage();
+        }
+
+        function updateSetupMessage() {
+            const seats = seatElements.length;
+            const lacking = students.length - seats;
+            let text = `필요 없는 책상을 누르면 ✕ 표시가 됩니다. (사용할 책상 ${seats}개 / 학생 ${students.length}명)`;
+            if (lacking > 0) text += ` 책상이 ${lacking}개 부족합니다.`;
+            else if (lacking < 0) text += ` 남는 책상 ${-lacking}개는 빈자리가 됩니다.`;
+            setupMessage.textContent = text;
+            setupMessage.classList.toggle('error', lacking > 0);
+            doneBtn.disabled = lacking > 0;
+        }
+
+        function setEditing(value) {
+            editing = value;
+            document.getElementById('setupControls').hidden = !editing;
+            document.getElementById('shuffleControls').hidden = editing;
+            render();
         }
 
         const PRESIDENT = classData.president;
@@ -256,6 +407,8 @@
 
         // 좌석 한 칸의 내용(이름 + 회장/부회장 배지)
         function seatHTML(studentName) {
+            if (!studentName) return ''; // 빈자리
+
             let html = `<span>${studentName}</span>`;
 
             if (studentName === PRESIDENT) {
@@ -282,16 +435,11 @@
             return arr;
         }
 
-        // 좌석 인덱스(0~27)를 6열 그리드의 행/열로 변환 (숨겨진 칸 2개 때문에 +2)
-        function getRowCol(index) {
-            const pos = index + 2;
-            return { row: Math.floor(pos / 6), col: pos % 6 };
-        }
-
         // 두 학생이 상하좌우·대각선 포함 주변 8칸 안에 붙어있는지
         function isAdjacent(indexA, indexB) {
-            const a = getRowCol(indexA);
-            const b = getRowCol(indexB);
+            if (indexA < 0 || indexB < 0) return false; // 명단에 없는 이름
+            const a = seatPositions[indexA];
+            const b = seatPositions[indexB];
             return Math.abs(a.row - b.row) <= 1 && Math.abs(a.col - b.col) <= 1;
         }
 
@@ -302,24 +450,50 @@
                 !isAdjacent(arr.indexOf(a), arr.indexOf(b)));
         }
 
-        // 제약 조건을 만족하는 자리 배치 생성
+        // 제약 조건을 만족하는 자리 배치 생성 (찾지 못하면 null)
         function generateSeats() {
-            let shuffled;
+            // 책상이 남으면 빈자리(null)까지 함께 섞는다
+            const occupants = [...students, ...Array(seatElements.length - students.length).fill(null)];
             const maxAttempts = 2000;
             for (let attempt = 0; attempt < maxAttempts; attempt++) {
-                shuffled = shuffleArray(students);
-                if (isValidArrangement(shuffled)) break;
+                const shuffled = shuffleArray(occupants);
+                if (isValidArrangement(shuffled)) return shuffled;
             }
-            return shuffled;
+            return null;
         }
 
-        // Initialize grid on load
-        initGrid();
-        updateGrid(students);
+        // 행·열 입력
+        rowsInput.value = layout.rows;
+        colsInput.value = layout.cols;
+        [[rowsInput, 'rows'], [colsInput, 'cols']].forEach(([input, name]) => {
+            // 입력하는 동안 바로 반영하고, 입력이 끝나면 허용 범위의 값으로 맞춘다
+            input.addEventListener('input', () => {
+                layout[name] = clampSize(input.value, layout[name]);
+                render();
+            });
+            input.addEventListener('change', () => {
+                input.value = layout[name];
+            });
+        });
+
+        doneBtn.addEventListener('click', () => {
+            saveLayout();
+            setEditing(false);
+        });
+        editBtn.addEventListener('click', () => setEditing(true));
+
+        setEditing(true);
 
         // Shuffle button click handler
         shuffleBtn.addEventListener('click', () => {
+            const shuffled = generateSeats();
+            if (!shuffled) {
+                alert('이 책상 배치에서는 떨어뜨려 앉힐 학생 규칙을 지킬 수 없습니다. 책상 배치를 바꿔 주세요.');
+                return;
+            }
+
             shuffleBtn.disabled = true;
+            editBtn.disabled = true;
 
             // 1. Flip out
             seatElements.forEach(seat => {
@@ -328,8 +502,6 @@
 
             // 2. Wait for flip-out to complete, then change data and flip in sequentially
             setTimeout(() => {
-                const shuffled = generateSeats();
-
                 // Clear the seats first
                 seatElements.forEach(seatDiv => {
                     seatDiv.innerHTML = '';
@@ -339,7 +511,7 @@
                 const revealIndices = Array.from({ length: seatElements.length }, (_, i) => i);
                 const shuffledRevealIndices = shuffleArray(revealIndices);
 
-                // Flip in one by one in random positions with a 0.5s delay
+                // Flip in one by one in random positions with a 0.2s delay
                 shuffledRevealIndices.forEach((seatIndex, step) => {
                     setTimeout(() => {
                         const seat = seatElements[seatIndex];
@@ -351,9 +523,10 @@
                         if (step === seatElements.length - 1) {
                             setTimeout(() => {
                                 shuffleBtn.disabled = false;
+                                editBtn.disabled = false;
                             }, 300);
                         }
-                    }, step * 200); // 0.5s interval
+                    }, step * 200); // 0.2s interval
                 });
             }, 300); // 300ms flip-out time
         });
