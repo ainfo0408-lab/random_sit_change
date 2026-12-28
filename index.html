@@ -246,6 +246,81 @@
                 font-size: 1rem;
             }
         }
+
+        /* 인쇄: 설정창과 버튼을 빼고 A4 가로 한 장에 맞춘다 */
+        @page {
+            size: A4 landscape;
+            margin: 10mm;
+        }
+
+        @media print {
+            * {
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+
+            body {
+                display: block;
+                min-height: 0;
+                padding: 0;
+                background: white;
+            }
+
+            .controls {
+                display: none;
+            }
+
+            .container {
+                max-width: none;
+                padding: 0;
+                border: none;
+                background: none;
+                box-shadow: none;
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
+            }
+
+            h1 {
+                margin-bottom: 6mm;
+                font-size: 22pt;
+                text-shadow: none;
+            }
+
+            .grid {
+                gap: 3mm;
+                margin-bottom: 6mm;
+            }
+
+            /* 줄 수가 많아도 한 장에 들어가도록 책상 높이를 나눈다 */
+            .seat {
+                height: min(22mm, calc(122mm / var(--rows) - 3mm));
+                font-size: min(20pt, calc(36mm / var(--rows)));
+                border: 1px solid #718096;
+                box-shadow: none;
+                transform: none !important;
+                transition: none;
+            }
+
+            .seat.unused {
+                border: 1px dashed #a0aec0;
+                font-size: 16pt;
+            }
+
+            .grid:not(.many-cols) .role-badge {
+                font-size: min(9pt, calc(16mm / var(--rows)));
+            }
+
+            .blackboard {
+                margin-bottom: 5mm;
+                padding: 3mm;
+                box-shadow: none;
+            }
+
+            .info {
+                padding: 0;
+                background: none;
+            }
+        }
     </style>
 </head>
 
@@ -263,6 +338,7 @@
 
         <div class="controls" id="shuffleControls" hidden>
             <button id="shuffleBtn">자리 랜덤 배치하기 🎲</button>
+            <button id="printBtn" class="secondary">인쇄하기 🖨️</button>
             <button id="editBtn" class="secondary">책상 배치 바꾸기</button>
         </div>
 
@@ -291,6 +367,7 @@
 
         const gridElement = document.getElementById('seatGrid');
         const shuffleBtn = document.getElementById('shuffleBtn');
+        const printBtn = document.getElementById('printBtn');
         const editBtn = document.getElementById('editBtn');
         const doneBtn = document.getElementById('doneBtn');
         const rowsInput = document.getElementById('rowsInput');
@@ -342,6 +419,7 @@
         function render() {
             gridElement.innerHTML = '';
             gridElement.style.gridTemplateColumns = `repeat(${layout.cols}, minmax(0, 1fr))`;
+            gridElement.style.setProperty('--rows', layout.rows);
             gridElement.classList.toggle('many-cols', layout.cols > 8);
             gridElement.classList.toggle('editing', editing);
             seatElements = [];
@@ -483,6 +561,7 @@
             setEditing(false);
         });
         editBtn.addEventListener('click', () => setEditing(true));
+        printBtn.addEventListener('click', () => window.print());
 
         setEditing(true);
 
@@ -496,6 +575,7 @@
 
             shuffleBtn.disabled = true;
             editBtn.disabled = true;
+            printBtn.disabled = true;
 
             // 1. Flip out
             seatElements.forEach(seat => {
@@ -526,6 +606,7 @@
                             setTimeout(() => {
                                 shuffleBtn.disabled = false;
                                 editBtn.disabled = false;
+                                printBtn.disabled = false;
                             }, 300);
                         }
                     }, step * 200); // 0.2s interval
