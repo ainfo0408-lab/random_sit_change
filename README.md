@@ -50,6 +50,7 @@
 | 바꿀 내용 | 고칠 곳 |
 | --- | --- |
 | 학생 명단 | `students` |
+| 이름 / 번호 표시 | `showNumbers` (`true`면 번호, `false`면 이름). 번호는 `students`에 적힌 순서입니다. |
 | 회장 / 부회장 | `president` / `vicePresident` |
 | 떨어뜨려 앉힐 학생 | `separatedPairs` |
 | 안내 문구의 연락처 | `contact` |

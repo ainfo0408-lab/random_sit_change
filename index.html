@@ -409,7 +409,9 @@
         function seatHTML(studentName) {
             if (!studentName) return ''; // 빈자리
 
-            let html = `<span>${studentName}</span>`;
+            // showNumbers가 켜져 있으면 이름 대신 명단 순서를 번호로 표시한다
+            const label = classData.showNumbers ? `${students.indexOf(studentName) + 1}번` : studentName;
+            let html = `<span>${label}</span>`;
 
             if (studentName === PRESIDENT) {
                 html += '<span class="role-badge role-president">회장</span>';
