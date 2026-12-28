@@ -278,8 +278,11 @@
                 display: flex;
                 flex-direction: column;
                 justify-content: space-between;
+                width: fit-content;
+                min-width: 215mm;
                 max-width: none;
                 height: 100%;
+                margin: 0 auto;
                 padding: 7mm 10mm;
                 backdrop-filter: none;
                 -webkit-backdrop-filter: none;
@@ -291,16 +294,22 @@
                 line-height: 1.3;
             }
 
+            /* 책상은 화면과 같은 비율(가로 1.46 : 세로 1)로, 한 장에 들어가는 가장 큰 크기로 그린다 */
             .grid {
-                gap: 3mm;
-                margin-bottom: 0;
+                --gap: min(3.5mm, calc(18mm / var(--rows)));
+                --desk-h: min(28mm,
+                        calc(116mm / var(--rows) - var(--gap)),
+                        calc((258mm + var(--gap)) / var(--cols) / 1.46 - var(--gap) / 1.46));
+                width: calc((var(--desk-h) * 1.46 + var(--gap)) * var(--cols) - var(--gap));
+                gap: var(--gap);
+                margin: 0 auto;
             }
 
-            /* 줄 수가 많아도 한 장에 들어가도록 책상 높이와 글자를 줄인다 */
-            .seat {
-                height: min(22mm, calc(116mm / var(--rows) - 3mm));
-                border-radius: min(14px, calc(18mm / var(--rows)));
-                font-size: min(20pt, calc(36mm / var(--rows)));
+            .grid .seat,
+            .grid.many-cols .seat {
+                height: var(--desk-h);
+                border-radius: calc(var(--desk-h) * 0.165);
+                font-size: calc(var(--desk-h) * 0.35);
                 transform: none !important;
                 transition: none;
             }
@@ -310,13 +319,11 @@
                 visibility: hidden;
             }
 
-            .grid:not(.many-cols) .role-badge {
-                font-size: min(9pt, calc(16mm / var(--rows)));
-            }
-
-            .grid.many-cols .role-badge {
-                padding: 1px 3px;
-                font-size: min(7pt, calc(16mm / var(--rows)));
+            .role-badge {
+                top: calc(var(--desk-h) * 0.06);
+                right: calc(var(--desk-h) * 0.06);
+                padding: calc(var(--desk-h) * 0.02) calc(var(--desk-h) * 0.06);
+                font-size: calc(var(--desk-h) * 0.13);
             }
 
             .blackboard {
@@ -427,6 +434,7 @@
             gridElement.innerHTML = '';
             gridElement.style.gridTemplateColumns = `repeat(${layout.cols}, minmax(0, 1fr))`;
             gridElement.style.setProperty('--rows', layout.rows);
+            gridElement.style.setProperty('--cols', layout.cols);
             gridElement.classList.toggle('many-cols', layout.cols > 8);
             gridElement.classList.toggle('editing', editing);
             seatElements = [];
