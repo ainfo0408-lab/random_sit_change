@@ -256,6 +256,182 @@
             }
         }
 
+        /* 핀볼 순위로 자리 고르기: 자리표 오른쪽에 순위 목록을 두고, 한 화면에 다 보이게 줄인다 */
+        .pick-panel,
+        .pick-ghost {
+            display: none;
+        }
+
+        @media screen {
+            body.picking {
+                flex-direction: row;
+                align-items: flex-start;
+                gap: 20px;
+                padding: 20px;
+            }
+
+            .picking .container {
+                padding: 24px 32px;
+            }
+
+            .picking h1 {
+                margin-bottom: 16px;
+                font-size: 1.8rem;
+            }
+
+            .picking .controls {
+                margin-bottom: 20px;
+            }
+
+            .picking .grid {
+                gap: 12px;
+                margin-bottom: 20px;
+            }
+
+            .picking .seat {
+                height: clamp(40px, calc((100vh - 300px) / var(--rows) - 12px), 100px);
+            }
+
+            .picking .seat.unused {
+                visibility: hidden;
+            }
+
+            .picking .seat.taken {
+                cursor: grab;
+                touch-action: none;
+            }
+
+            .picking .seat.drop-target {
+                border-color: #764ba2;
+                background: #e9defa;
+                transform: scale(1.05);
+            }
+
+            .picking .blackboard {
+                margin-bottom: 0;
+            }
+
+            .picking .info {
+                display: none;
+            }
+
+            .picking .pick-panel {
+                display: flex;
+                flex-direction: column;
+                position: sticky;
+                top: 20px;
+                flex: none;
+                width: 270px;
+                max-height: calc(100vh - 40px);
+                padding: 20px 16px;
+                background: rgba(255, 255, 255, 0.7);
+                border-radius: 24px;
+                box-shadow: 0 10px 40px rgba(31, 38, 135, 0.15);
+                color: #2c3e50;
+            }
+
+            .pick-panel h2 {
+                font-size: 1.15rem;
+                text-align: center;
+            }
+
+            .pick-status {
+                margin: 8px 0 12px;
+                text-align: center;
+                font-size: 0.9rem;
+                line-height: 1.5;
+                word-break: keep-all;
+                color: #4a5568;
+            }
+
+            .pick-list {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 6px;
+                overflow-y: auto;
+                list-style: none;
+            }
+
+            .pick-item {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 5px 10px;
+                background: white;
+                border: 2px solid transparent;
+                border-radius: 10px;
+                font-weight: 700;
+                cursor: grab;
+                user-select: none;
+                touch-action: none;
+            }
+
+            .pick-item small {
+                color: #764ba2;
+            }
+
+            /* 지금 고를 차례 */
+            .pick-item.current {
+                border-color: #764ba2;
+                background: #e9defa;
+            }
+
+            .pick-item.placed {
+                opacity: 0.4;
+                cursor: default;
+                touch-action: auto;
+            }
+
+            .picking .selected {
+                outline: 3px solid #feca57;
+            }
+
+            .picking .pick-ghost.active {
+                display: block;
+                position: fixed;
+                z-index: 100;
+                padding: 12px 24px;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                color: white;
+                border-radius: 14px;
+                font-size: 1.3rem;
+                font-weight: 700;
+                box-shadow: 0 8px 25px rgba(118, 75, 162, 0.6);
+                transform: translate(-50%, -50%);
+                pointer-events: none;
+            }
+
+            /* 낮은 화면에서도 28명이 스크롤 없이 보이게 한다 */
+            @media (max-height: 800px) {
+                .pick-list {
+                    gap: 4px;
+                }
+
+                .pick-item {
+                    padding: 1px 10px;
+                }
+            }
+
+            @media (max-width: 900px) {
+                body.picking {
+                    flex-direction: column;
+                    align-items: center;
+                }
+
+                .picking .pick-panel {
+                    order: -1;
+                    z-index: 20;
+                    width: 100%;
+                    max-height: 32vh;
+                    background: rgba(255, 255, 255, 0.95);
+                }
+
+                .pick-list {
+                    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+                }
+            }
+        }
+
         /* 명렬표는 인쇄할 때만 보인다 */
         .roster {
             display: none;
@@ -430,6 +606,13 @@
             아이들 잘 부탁드립니다~!
         </div>
     </div>
+
+    <aside class="pick-panel" id="pickPanel">
+        <h2>핀볼 순위 🎱</h2>
+        <p class="pick-status" id="pickStatus" aria-live="polite"></p>
+        <ol class="pick-list" id="pickList"></ol>
+    </aside>
+    <div class="pick-ghost" id="pickGhost"></div>
 
     <aside class="roster" id="roster">
         <table>
@@ -631,13 +814,16 @@
         const PRESIDENT = numberOf(classData.president);
         const VICE_PRESIDENT = numberOf(classData.vicePresident);
 
+        // showNumbers가 켜져 있으면 이름 대신 번호로 표시한다
+        function labelOf(studentNumber) {
+            return classData.showNumbers ? `${studentNumber}번` : nameOf(studentNumber);
+        }
+
         // 좌석 한 칸의 내용(이름 + 회장/부회장 배지)
         function seatHTML(studentNumber) {
             if (!studentNumber) return ''; // 빈자리
 
-            // showNumbers가 켜져 있으면 이름 대신 번호로 표시한다
-            const label = classData.showNumbers ? `${studentNumber}번` : nameOf(studentNumber);
-            let html = `<span>${label}</span>`;
+            let html = `<span>${labelOf(studentNumber)}</span>`;
 
             if (studentNumber === PRESIDENT) {
                 html += '<span class="role-badge role-president">회장</span>';
@@ -729,7 +915,11 @@
             saveLayout();
             setEditing(false);
         });
-        editBtn.addEventListener('click', () => setEditing(true));
+        editBtn.addEventListener('click', () => {
+            if (!confirmDiscardPick()) return;
+            endPick();
+            setEditing(true);
+        });
         printBtn.addEventListener('click', () => window.print());
 
         updateStudents();
@@ -773,11 +963,13 @@
 
         // Shuffle button click handler
         shuffleBtn.addEventListener('click', () => {
+            if (!confirmDiscardPick()) return;
             const shuffled = generateSeats();
             if (!shuffled) {
                 alert('이 책상 배치에서는 떨어뜨려 앉힐 학생 규칙을 지킬 수 없습니다. 책상 배치를 바꿔 주세요.');
                 return;
             }
+            endPick();
             revealSeats(shuffled, shuffleArray([...seatElements.keys()]));
         });
 
@@ -786,7 +978,152 @@
             location.href = `pinball.html#seats=${students.join(',')}`;
         });
 
-        // 핀볼 순위(#pinball=7,3,...)를 받아 1등부터 칠판 앞줄 왼쪽 자리에 차례로 앉힌다
+        // 핀볼 순위로 자리 고르기. ranking은 1등부터의 번호, seats는 seatElements와 같은 순서의 자리
+        let pick = null;
+        let drag = null;      // 끌고 있는 번호 { number, pointerId, startX, startY, moved }
+        let selected = null;  // 끌지 않고 눌러서 고른 번호
+        const pickList = document.getElementById('pickList');
+        const pickStatus = document.getElementById('pickStatus');
+        const pickGhost = document.getElementById('pickGhost');
+
+        function startPick(ranking) {
+            pick = { ranking, seats: Array(seatElements.length).fill(null) };
+            document.body.classList.add('picking');
+            renderPick();
+        }
+
+        function endPick() {
+            pick = null;
+            selected = null;
+            stopDrag();
+            document.body.classList.remove('picking');
+            seatElements.forEach(seat => seat.classList.remove('taken', 'selected'));
+        }
+
+        function hasPicked() {
+            return Boolean(pick) && pick.seats.some(Boolean);
+        }
+
+        function confirmDiscardPick() {
+            return !hasPicked() || confirm('지금까지 고른 자리가 모두 사라집니다. 계속할까요?');
+        }
+
+        function renderPick() {
+            updateGrid(pick.seats);
+            seatElements.forEach((seat, index) => {
+                seat.classList.toggle('taken', Boolean(pick.seats[index]));
+                seat.classList.toggle('selected', Boolean(selected) && pick.seats[index] === selected);
+            });
+
+            const current = pick.ranking.find(number => !pick.seats.includes(number));
+            pickList.innerHTML = '';
+            pick.ranking.forEach((number, rank) => {
+                const item = document.createElement('li');
+                const placed = pick.seats.includes(number);
+                item.className = 'pick-item';
+                item.dataset.number = number;
+                item.classList.toggle('placed', placed);
+                item.classList.toggle('current', number === current);
+                item.classList.toggle('selected', !placed && number === selected);
+                const rankLabel = document.createElement('small');
+                rankLabel.textContent = placed ? '✔' : `${rank + 1}등`;
+                const label = document.createElement('span');
+                label.textContent = labelOf(number);
+                item.append(rankLabel, label);
+                pickList.appendChild(item);
+                if (number === current) pickList.scrollTop = item.offsetTop - pickList.offsetTop - 60;
+            });
+
+            pickStatus.textContent = current
+                ? `${labelOf(current)} 차례예요. 원하는 자리로 끌어다 놓으세요.`
+                : '모두 자리를 골랐어요! 자리끼리 끌면 서로 바뀝니다.';
+        }
+
+        // 번호를 자리에 놓는다. 이미 앉은 학생끼리는 자리를 바꾸고, 목록에서 온 번호는 빈자리에만 놓는다
+        function placeStudent(number, seatIndex) {
+            const from = pick.seats.indexOf(number);
+            const occupant = pick.seats[seatIndex];
+            selected = null;
+            if (occupant === number) return renderPick();
+            if (occupant && from < 0) {
+                renderPick();
+                pickStatus.textContent = '이미 고른 자리예요. 빈자리에 놓아 주세요.';
+                return;
+            }
+            const next = [...pick.seats];
+            if (from >= 0) next[from] = occupant;
+            next[seatIndex] = number;
+            if (!isValidArrangement(next) && isValidArrangement(pick.seats) &&
+                !confirm('떨어뜨려 앉힐 학생이 붙어 앉게 됩니다. 그래도 이 자리에 놓을까요?')) return renderPick();
+            pick.seats = next;
+            renderPick();
+        }
+
+        // 앉은 번호를 순위 목록으로 되돌린다
+        function unplaceStudent(number) {
+            selected = null;
+            pick.seats = pick.seats.map(n => n === number ? null : n);
+            renderPick();
+        }
+
+        function seatIndexOf(element) {
+            return element ? seatElements.indexOf(element.closest('.seat')) : -1;
+        }
+
+        function stopDrag() {
+            drag = null;
+            pickGhost.classList.remove('active');
+            seatElements.forEach(seat => seat.classList.remove('drop-target'));
+        }
+
+        // 마우스와 전자칠판 터치를 함께 지원하려고 포인터 이벤트를 쓴다
+        document.addEventListener('pointerdown', e => {
+            if (!pick || drag || e.button !== 0) return;
+            const item = e.target.closest('.pick-item:not(.placed)');
+            const number = item ? Number(item.dataset.number) : pick.seats[seatIndexOf(e.target)];
+            if (number) drag = { number, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, moved: false };
+        });
+
+        document.addEventListener('pointermove', e => {
+            if (!drag || e.pointerId !== drag.pointerId) return;
+            if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 8) return;
+            drag.moved = true;
+            pickGhost.textContent = labelOf(drag.number);
+            pickGhost.style.left = `${e.clientX}px`;
+            pickGhost.style.top = `${e.clientY}px`;
+            pickGhost.classList.add('active');
+            const over = seatIndexOf(document.elementFromPoint(e.clientX, e.clientY));
+            seatElements.forEach((seat, index) => seat.classList.toggle('drop-target', index === over));
+        });
+
+        document.addEventListener('pointerup', e => {
+            if (!pick || (drag && e.pointerId !== drag.pointerId)) return;
+            const dragged = drag;
+            const element = document.elementFromPoint(e.clientX, e.clientY);
+            const seatIndex = seatIndexOf(element);
+            stopDrag();
+
+            if (dragged && dragged.moved) {
+                if (seatIndex >= 0) placeStudent(dragged.number, seatIndex);
+                else if (element && element.closest('.pick-panel')) unplaceStudent(dragged.number);
+            } else if (selected && seatIndex >= 0) {
+                placeStudent(selected, seatIndex); // 번호를 누른 뒤 자리를 누른 경우
+            } else if (dragged) {
+                selected = selected === dragged.number ? null : dragged.number;
+                renderPick();
+            }
+        });
+
+        document.addEventListener('pointercancel', e => {
+            if (drag && e.pointerId === drag.pointerId) stopDrag();
+        });
+
+        // 고르던 중에 실수로 새로고침하거나 나가면 브라우저가 한 번 더 묻는다
+        window.addEventListener('beforeunload', e => {
+            if (hasPicked()) e.preventDefault();
+        });
+
+        // 핀볼 순위(#pinball=7,3,...)를 받아, 순위대로 자리를 고르는 화면을 연다
         function applyPinballResult() {
             const match = location.hash.match(/^#pinball=([\d,]+)$/);
             if (!match) return;
@@ -801,16 +1138,8 @@
                 return;
             }
 
-            // 화면 아래쪽이 칠판이므로 아랫줄부터, 같은 줄에서는 왼쪽부터
-            const seatOrder = [...seatElements.keys()].sort((a, b) =>
-                seatPositions[b].row - seatPositions[a].row || seatPositions[a].col - seatPositions[b].col);
-            const arrangement = Array(seatElements.length).fill(null);
-            ranking.forEach((number, rank) => arrangement[seatOrder[rank]] = number);
-
             setEditing(false);
-            if (!isValidArrangement(arrangement) &&
-                !confirm('이 순위대로 앉히면 떨어뜨려 앉힐 학생이 붙어 앉게 됩니다. 그래도 적용할까요?')) return;
-            revealSeats(arrangement, seatOrder);
+            startPick(ranking);
         }
 
         applyPinballResult();
