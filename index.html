@@ -108,6 +108,11 @@
             font-family: 'Noto Sans KR', sans-serif;
         }
 
+        #shuffleControls button {
+            padding: 14px 20px;
+            font-size: 1.05rem;
+        }
+
         button:hover {
             transform: translateY(-3px);
             box-shadow: 0 8px 25px rgba(118, 75, 162, 0.6);
@@ -409,6 +414,7 @@
 
         <div class="controls" id="shuffleControls" hidden>
             <button id="shuffleBtn">자리 랜덤 배치하기 🎲</button>
+            <button id="pinballBtn">핀볼로 뽑기 🎱</button>
             <button id="printBtn" class="secondary">인쇄하기 🖨️</button>
             <button id="editBtn" class="secondary">책상 배치 바꾸기</button>
         </div>
@@ -485,6 +491,7 @@
 
         const gridElement = document.getElementById('seatGrid');
         const shuffleBtn = document.getElementById('shuffleBtn');
+        const pinballBtn = document.getElementById('pinballBtn');
         const printBtn = document.getElementById('printBtn');
         const editBtn = document.getElementById('editBtn');
         const doneBtn = document.getElementById('doneBtn');
@@ -728,17 +735,10 @@
         updateStudents();
         setEditing(true);
 
-        // Shuffle button click handler
-        shuffleBtn.addEventListener('click', () => {
-            const shuffled = generateSeats();
-            if (!shuffled) {
-                alert('이 책상 배치에서는 떨어뜨려 앉힐 학생 규칙을 지킬 수 없습니다. 책상 배치를 바꿔 주세요.');
-                return;
-            }
-
-            shuffleBtn.disabled = true;
-            editBtn.disabled = true;
-            printBtn.disabled = true;
+        // 뽑은 자리를 한 칸씩 뒤집어 공개한다. revealOrder는 공개할 좌석 순서
+        function revealSeats(arrangement, revealOrder) {
+            const buttons = [shuffleBtn, pinballBtn, editBtn, printBtn];
+            buttons.forEach(button => button.disabled = true);
 
             // 1. Flip out
             seatElements.forEach(seat => {
@@ -752,30 +752,68 @@
                     seatDiv.innerHTML = '';
                 });
 
-                // Create an array of indices and shuffle them for random reveal order
-                const revealIndices = Array.from({ length: seatElements.length }, (_, i) => i);
-                const shuffledRevealIndices = shuffleArray(revealIndices);
-
-                // Flip in one by one in random positions with a 0.2s delay
-                shuffledRevealIndices.forEach((seatIndex, step) => {
+                // Flip in one by one with a 0.2s delay
+                revealOrder.forEach((seatIndex, step) => {
                     setTimeout(() => {
                         const seat = seatElements[seatIndex];
 
-                        seat.innerHTML = seatHTML(shuffled[seatIndex]);
+                        seat.innerHTML = seatHTML(arrangement[seatIndex]);
                         seat.classList.remove('flipping');
 
-                        // Re-enable button when the last seat flips in
-                        if (step === seatElements.length - 1) {
+                        // Re-enable buttons when the last seat flips in
+                        if (step === revealOrder.length - 1) {
                             setTimeout(() => {
-                                shuffleBtn.disabled = false;
-                                editBtn.disabled = false;
-                                printBtn.disabled = false;
+                                buttons.forEach(button => button.disabled = false);
                             }, 300);
                         }
                     }, step * 200); // 0.2s interval
                 });
             }, 300); // 300ms flip-out time
+        }
+
+        // Shuffle button click handler
+        shuffleBtn.addEventListener('click', () => {
+            const shuffled = generateSeats();
+            if (!shuffled) {
+                alert('이 책상 배치에서는 떨어뜨려 앉힐 학생 규칙을 지킬 수 없습니다. 책상 배치를 바꿔 주세요.');
+                return;
+            }
+            revealSeats(shuffled, shuffleArray([...seatElements.keys()]));
         });
+
+        // 핀볼로 뽑기: 자리를 배정할 학생 번호를 넘겨 준다
+        pinballBtn.addEventListener('click', () => {
+            location.href = `pinball.html#seats=${students.join(',')}`;
+        });
+
+        // 핀볼 순위(#pinball=7,3,...)를 받아 1등부터 칠판 앞줄 왼쪽 자리에 차례로 앉힌다
+        function applyPinballResult() {
+            const match = location.hash.match(/^#pinball=([\d,]+)$/);
+            if (!match) return;
+
+            // 새로고침할 때 다시 적용되지 않도록 주소에서 지운다
+            history.replaceState(null, '', location.pathname + location.search);
+
+            const ranking = match[1].split(',').map(Number);
+            const sameStudents = ranking.length === students.length && students.every(n => ranking.includes(n));
+            if (!sameStudents || ranking.length > seatElements.length) {
+                alert('핀볼 순위의 번호가 지금 자리표의 학생과 달라 적용하지 못했습니다. 다시 뽑아 주세요.');
+                return;
+            }
+
+            // 화면 아래쪽이 칠판이므로 아랫줄부터, 같은 줄에서는 왼쪽부터
+            const seatOrder = [...seatElements.keys()].sort((a, b) =>
+                seatPositions[b].row - seatPositions[a].row || seatPositions[a].col - seatPositions[b].col);
+            const arrangement = Array(seatElements.length).fill(null);
+            ranking.forEach((number, rank) => arrangement[seatOrder[rank]] = number);
+
+            setEditing(false);
+            if (!isValidArrangement(arrangement) &&
+                !confirm('이 순위대로 앉히면 떨어뜨려 앉힐 학생이 붙어 앉게 됩니다. 그래도 적용할까요?')) return;
+            revealSeats(arrangement, seatOrder);
+        }
+
+        applyPinballResult();
     </script>
 </body>
 

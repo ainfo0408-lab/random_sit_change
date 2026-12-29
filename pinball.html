@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>랜덤 핀볼 뽑기 · 1학년 4반 자리 배치</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap">
+<link rel="stylesheet" href="pinball.css">
+</head>
+<body class="theme-dark">
+<header id="pbTop">
+  <div class="pb-brand">
+    <a class="pb-back" href="index.html">← 자리표로</a>
+    <h1>랜덤 핀볼 뽑기</h1>
+    <span class="pb-map-badge">Wheel of fortune</span>
+  </div>
+  <div class="pb-top-actions">
+    <button type="button" id="pbThemeBtn" class="pb-chip-btn" title="화면 테마 전환">라이트 모드</button>
+  </div>
+</header>
+
+<main id="pbMain">
+  <section id="pbStage" aria-label="핀볼 추첨 화면">
+    <canvas id="pbCanvas"></canvas>
+    <div id="pbHudLeft" class="pb-hud-status" role="status">불러오는 중...</div>
+    <div id="pbToast" class="pb-toast" role="status" hidden></div>
+    <div id="pbWinnerBanner" class="pb-winner-banner" hidden>
+      <div id="pbWinnerBall" class="pb-winner-ball"></div>
+      <div class="pb-winner-text">
+        <span id="pbWinnerLabel" class="pb-winner-label">당첨!</span>
+        <strong id="pbWinnerNum" class="pb-winner-num"></strong>
+      </div>
+      <button type="button" id="pbWinnerClose" class="pb-winner-close" aria-label="당첨 배너 닫기">×</button>
+    </div>
+    <div id="pbLoading" class="pb-loading">
+      <div class="pb-spinner"></div>
+      <p>물리 엔진을 불러오는 중...</p>
+    </div>
+  </section>
+
+  <aside id="pbSide" aria-label="설정 및 순위">
+    <div class="pb-panel">
+      <div class="pb-controls">
+        <button type="button" id="pbStartBtn" class="pb-btn primary" disabled>시작</button>
+        <button type="button" id="pbShakeBtn" class="pb-btn" disabled title="멈춘 공을 흔들어 깨웁니다">흔들기</button>
+        <button type="button" id="pbResetBtn" class="pb-btn" disabled>초기화</button>
+      </div>
+      <button type="button" id="pbApplyBtn" class="pb-btn primary pb-apply" hidden disabled>이 순위로 자리 배치하기</button>
+
+      <div class="pb-options">
+        <div class="pb-opt-row">
+          <span class="pb-opt-label">당첨 기준</span>
+          <div class="pb-seg" role="radiogroup" aria-label="당첨 기준">
+            <label><input type="radio" name="winnerMode" value="first" checked><span>1등</span></label>
+            <label><input type="radio" name="winnerMode" value="last"><span>꼴등</span></label>
+            <label><input type="radio" name="winnerMode" value="custom"><span>지정</span></label>
+          </div>
+          <input type="number" id="pbRankInput" class="pb-rank-num" min="1" value="1" aria-label="지정 순위" hidden>
+        </div>
+
+        <div class="pb-opt-row pb-opt-split">
+          <label class="pb-toggle">
+            <input type="checkbox" id="pbSkillToggle" checked>
+            <span>충격파 스킬</span>
+          </label>
+          <div class="pb-speed">
+            <span class="pb-opt-label">배속</span>
+            <button type="button" id="pbSpeedBtn" class="pb-chip-btn">1x</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <section class="pb-panel pb-rank-panel" aria-label="결승선 통과 순위">
+      <div class="pb-panel-head">
+        <h2>결승선 통과 순위 <span id="pbCountBadge" class="pb-count">0 / 28</span></h2>
+        <div class="pb-head-btns">
+          <button type="button" id="pbExcludeWinnerBtn" class="pb-mini-btn accent" hidden>당첨 제외</button>
+          <button type="button" id="pbCopyBtn" class="pb-mini-btn">순위 복사</button>
+        </div>
+      </div>
+      <ol id="pbRankList" class="pb-rank-list"></ol>
+    </section>
+
+    <details class="pb-panel pb-num-panel" open>
+      <summary class="pb-panel-head pb-summary">
+        <h2>번호 관리 <span id="pbNumCount" class="pb-count">28개</span></h2>
+        <span class="pb-caret" aria-hidden="true">▾</span>
+      </summary>
+      <form id="pbAddForm" class="pb-add-form">
+        <input id="pbAddInput" type="text" placeholder="예: 29 또는 29,30 또는 1-30" autocomplete="off" aria-label="추가할 번호">
+        <button type="submit" class="pb-mini-btn primary">추가</button>
+      </form>
+      <div id="pbNumError" class="pb-err" role="alert" hidden></div>
+      <div id="pbChips" class="pb-chips" aria-label="참가 번호 목록"></div>
+      <div class="pb-num-actions">
+        <button type="button" id="pbDefaultNumsBtn" class="pb-mini-btn">1~28 초기화</button>
+        <button type="button" id="pbClearNumsBtn" class="pb-mini-btn danger">전체 삭제</button>
+      </div>
+    </details>
+
+    <p class="pb-credit">Physics: Box2D (zlib) · Wheel of fortune map &amp; physics adapted from lazygyu/roulette (MIT)</p>
+  </aside>
+</main>
+
+<script src="lib/box2d/Box2D.js"></script>
+<script src="lib/box2d/Box2D.wasm.js"></script>
+<script src="pinball.js"></script>
+</body>
+</html>
