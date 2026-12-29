@@ -34,6 +34,7 @@
             border: 1px solid rgba(255, 255, 255, 0.3);
             max-width: 900px;
             width: 100%;
+            position: relative;
         }
 
         h1 {
@@ -251,6 +252,101 @@
             }
         }
 
+        /* 관리자 설정 */
+        #adminBtn {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            width: 40px;
+            height: 40px;
+            padding: 0;
+            font-size: 1.1rem;
+            background: rgba(255, 255, 255, 0.7);
+            box-shadow: none;
+        }
+
+        .admin-dialog {
+            width: min(440px, calc(100vw - 32px));
+            margin: auto;
+            padding: 28px;
+            border: none;
+            border-radius: 24px;
+            box-shadow: 0 10px 40px rgba(31, 38, 135, 0.35);
+            color: #2c3e50;
+            line-height: 1.6;
+        }
+
+        .admin-dialog::backdrop {
+            background: rgba(44, 62, 80, 0.5);
+        }
+
+        .admin-dialog h2 {
+            margin-bottom: 8px;
+            font-size: 1.3rem;
+        }
+
+        .admin-dialog p {
+            color: #4a5568;
+            font-size: 0.92rem;
+            word-break: keep-all;
+        }
+
+        .admin-dialog input {
+            width: 100%;
+            margin-top: 10px;
+            padding: 10px 12px;
+            font: inherit;
+            border: 2px solid #b8a5d6;
+            border-radius: 10px;
+        }
+
+        .admin-dialog button {
+            padding: 9px 18px;
+            font-size: 0.95rem;
+            box-shadow: none;
+        }
+
+        .admin-dialog button.secondary {
+            background: #f0eafa;
+        }
+
+        .admin-actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-top: 16px;
+        }
+
+        .admin-dialog .admin-message {
+            min-height: 1.6em;
+            margin-top: 8px;
+            color: #c0392b;
+            font-weight: 700;
+        }
+
+        .admin-rules {
+            max-height: 40vh;
+            margin-top: 12px;
+            overflow-y: auto;
+            list-style: none;
+        }
+
+        .admin-rules li {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 8px 0;
+            border-top: 1px solid #ddd3ee;
+            font-weight: 700;
+        }
+
+        .admin-rules small {
+            color: #718096;
+            font-weight: 400;
+        }
+
         /* 명렬표는 인쇄할 때만 보인다 */
         .roster {
             display: none;
@@ -282,7 +378,8 @@
                 background-size: 297mm 211mm;
             }
 
-            .controls {
+            .controls,
+            #adminBtn {
                 display: none;
             }
 
@@ -397,6 +494,7 @@
 
     <div class="container">
         <h1>✨ 1학년 4반 자리 배치 ✨</h1>
+        <button id="adminBtn" title="관리자 설정" aria-label="관리자 설정">⚙️</button>
 
         <div class="controls" id="setupControls">
             <label>학생 수(끝 번호)<input type="number" id="countInput" min="1" max="50"></label>
@@ -424,6 +522,34 @@
             아이들 잘 부탁드립니다~!
         </div>
     </div>
+
+    <dialog class="admin-dialog" id="adminDialog">
+        <!-- 비밀번호: 처음에는 새로 정하고, 다음부터는 확인한다 -->
+        <form id="adminLogin">
+            <h2 id="adminLoginTitle"></h2>
+            <p id="adminLoginHelp"></p>
+            <input type="password" id="adminPassword" aria-label="비밀번호" placeholder="비밀번호" autocomplete="off">
+            <input type="password" id="adminPassword2" aria-label="비밀번호 확인" placeholder="비밀번호 한 번 더" autocomplete="off">
+            <p class="admin-message" id="adminLoginMessage" aria-live="polite"></p>
+            <div class="admin-actions">
+                <button type="button" class="secondary" id="adminResetBtn">비밀번호를 잊었어요</button>
+                <button type="button" class="secondary admin-close">닫기</button>
+                <button type="submit">확인</button>
+            </div>
+        </form>
+        <form id="adminPanel" hidden>
+            <h2>떨어뜨려 앉힐 학생</h2>
+            <p>함께 적은 번호끼리는 앞뒤·좌우·대각선으로 붙어 앉지 않습니다. 세 명 이상도 됩니다.</p>
+            <input type="text" id="adminNumbers" aria-label="떨어뜨려 앉힐 번호" placeholder="예: 3, 7" autocomplete="off">
+            <p class="admin-message" id="adminMessage" aria-live="polite"></p>
+            <ul class="admin-rules" id="adminRules"></ul>
+            <div class="admin-actions">
+                <button type="button" class="secondary" id="adminChangeBtn">비밀번호 바꾸기</button>
+                <button type="button" class="secondary admin-close">닫기</button>
+                <button type="submit">추가</button>
+            </div>
+        </form>
+    </dialog>
 
     <aside class="roster" id="roster">
         <table>
@@ -664,22 +790,43 @@
             return Math.abs(a.row - b.row) <= 1 && Math.abs(a.col - b.col) <= 1;
         }
 
+        // 떨어뜨려 앉힐 번호 묶음: 관리자 설정에서 정한 것과 students.js에 적은 것
+        const ADMIN_KEY = 'seatAdmin';
+        let admin = loadAdmin();
+        const fileGroups = classData.separatedPairs.map(pair => pair.map(numberOf)).filter(pair => pair.every(Boolean));
+        let separatedPairs = [];
+        updateSeparatedPairs();
+
+        // { salt, hash, groups: [[3, 7], ...] }. 비밀번호는 그대로 저장하지 않고 해시만 남긴다
+        function loadAdmin() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(ADMIN_KEY));
+                if (saved && Array.isArray(saved.groups)) return saved;
+            } catch (e) { /* 저장된 값을 읽을 수 없으면 처음 상태로 시작한다 */ }
+            return { groups: [] };
+        }
+
+        // 묶음마다 가능한 모든 두 명 짝을 만든다
+        function updateSeparatedPairs() {
+            separatedPairs = [...fileGroups, ...admin.groups].flatMap(group =>
+                group.flatMap((a, i) => group.slice(i + 1).map(b => [a, b])));
+        }
+
         // 자리 제약 조건 확인
         function isValidArrangement(arr) {
-            // separatedPairs의 두 학생은 대각선 포함 완전히 안 붙게
-            return classData.separatedPairs.every(([a, b]) =>
-                !isAdjacent(arr.indexOf(numberOf(a)), arr.indexOf(numberOf(b))));
+            return separatedPairs.every(([a, b]) => !isAdjacent(arr.indexOf(a), arr.indexOf(b)));
         }
 
         // 제약 조건을 만족하는 자리 배치 생성 (찾지 못하면 null)
         function generateSeats() {
             // 책상이 남으면 빈자리(null)까지 함께 섞는다
             const occupants = [...students, ...Array(seatElements.length - students.length).fill(null)];
-            const maxAttempts = 2000;
-            for (let attempt = 0; attempt < maxAttempts; attempt++) {
+            // 조건에 맞을 때까지 통째로 다시 섞는다. 1초 안에 못 찾으면 포기한다
+            const deadline = performance.now() + 1000;
+            do {
                 const shuffled = shuffleArray(occupants);
                 if (isValidArrangement(shuffled)) return shuffled;
-            }
+            } while (performance.now() < deadline);
             return null;
         }
 
@@ -732,7 +879,7 @@
         shuffleBtn.addEventListener('click', () => {
             const shuffled = generateSeats();
             if (!shuffled) {
-                alert('이 책상 배치에서는 떨어뜨려 앉힐 학생 규칙을 지킬 수 없습니다. 책상 배치를 바꿔 주세요.');
+                alert('조건에 맞는 자리 배치를 찾지 못했습니다. 책상 배치를 바꿔 주세요.');
                 return;
             }
 
@@ -775,6 +922,155 @@
                     }, step * 200); // 0.2s interval
                 });
             }, 300); // 300ms flip-out time
+        });
+
+        // 관리자 설정. 창을 열 때마다 비밀번호를 확인한다
+        const adminDialog = document.getElementById('adminDialog');
+        const adminLogin = document.getElementById('adminLogin');
+        const adminPanel = document.getElementById('adminPanel');
+        const adminPassword = document.getElementById('adminPassword');
+        const adminPassword2 = document.getElementById('adminPassword2');
+        const adminLoginMessage = document.getElementById('adminLoginMessage');
+        const adminNumbers = document.getElementById('adminNumbers');
+        const adminMessage = document.getElementById('adminMessage');
+        let settingPassword = false; // 새 비밀번호를 정하는 중인지
+
+        function saveAdmin() {
+            updateSeparatedPairs();
+            try {
+                localStorage.setItem(ADMIN_KEY, JSON.stringify(admin));
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        async function hashPassword(password, salt) {
+            const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+            const bits = await crypto.subtle.deriveBits(
+                { name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 200000 }, key, 256);
+            return [...new Uint8Array(bits)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+        }
+
+        function showAdminLogin(newPassword) {
+            settingPassword = newPassword;
+            adminLogin.hidden = false;
+            adminPanel.hidden = true;
+            adminLogin.reset();
+            adminLoginMessage.textContent = '';
+            document.getElementById('adminLoginTitle').textContent = newPassword ? '관리자 비밀번호 정하기' : '관리자 확인';
+            document.getElementById('adminLoginHelp').textContent = newPassword
+                ? '관리자 설정을 열 때 쓸 비밀번호를 4자 이상으로 정해 주세요. 다른 곳에서 쓰는 비밀번호는 쓰지 마세요.'
+                : '비밀번호를 입력해 주세요.';
+            adminPassword2.hidden = !newPassword;
+            document.getElementById('adminResetBtn').hidden = newPassword;
+            adminPassword.focus();
+        }
+
+        function showAdminPanel() {
+            adminLogin.reset();
+            adminLogin.hidden = true;
+            adminPanel.hidden = false;
+            adminNumbers.value = '';
+            adminMessage.textContent = '';
+            renderAdminRules();
+            adminNumbers.focus();
+        }
+
+        function renderAdminRules() {
+            const list = document.getElementById('adminRules');
+            list.innerHTML = '';
+            const addRow = (group, note) => {
+                const row = document.createElement('li');
+                const label = document.createElement('span');
+                label.textContent = group.map(n => `${n}번`).join(' ↔ ');
+                row.append(label, note);
+                list.appendChild(row);
+            };
+            admin.groups.forEach((group, index) => {
+                const removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.className = 'secondary';
+                removeBtn.textContent = '삭제';
+                removeBtn.addEventListener('click', () => {
+                    admin.groups.splice(index, 1);
+                    adminMessage.textContent = saveAdmin() ? '' : '이 브라우저에 저장하지 못했습니다.';
+                    renderAdminRules();
+                });
+                addRow(group, removeBtn);
+            });
+            fileGroups.forEach(group => {
+                const note = document.createElement('small');
+                note.textContent = 'students.js에서 설정';
+                addRow(group, note);
+            });
+            if (!list.children.length) list.textContent = '아직 정한 규칙이 없습니다.';
+        }
+
+        document.getElementById('adminBtn').addEventListener('click', () => {
+            adminDialog.showModal();
+            showAdminLogin(!admin.hash);
+        });
+
+        adminDialog.querySelectorAll('.admin-close').forEach(button =>
+            button.addEventListener('click', () => adminDialog.close()));
+
+        // 닫으면 규칙이 화면에 남지 않게 지운다
+        adminDialog.addEventListener('close', () => {
+            adminLogin.reset();
+            adminPanel.hidden = true;
+            document.getElementById('adminRules').innerHTML = '';
+        });
+
+        adminLogin.addEventListener('submit', async e => {
+            e.preventDefault();
+            const password = adminPassword.value;
+            if (settingPassword) {
+                if (password.length < 4) return adminLoginMessage.textContent = '4자 이상으로 정해 주세요.';
+                if (password !== adminPassword2.value) return adminLoginMessage.textContent = '두 비밀번호가 서로 다릅니다.';
+                const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+                admin.hash = await hashPassword(password, salt);
+                admin.salt = salt;
+                const saved = saveAdmin();
+                if (!adminDialog.open) return;
+                showAdminPanel();
+                if (!saved) adminMessage.textContent = '이 브라우저에 저장하지 못했습니다.';
+            } else if (await hashPassword(password, admin.salt) === admin.hash) {
+                if (adminDialog.open) showAdminPanel();
+            } else {
+                adminLoginMessage.textContent = '비밀번호가 맞지 않습니다.';
+                adminPassword.select();
+            }
+        });
+
+        document.getElementById('adminChangeBtn').addEventListener('click', () => showAdminLogin(true));
+
+        document.getElementById('adminResetBtn').addEventListener('click', () => {
+            if (!confirm('비밀번호와 관리자 설정에서 정한 규칙이 모두 지워집니다. 처음부터 다시 정할까요?')) return;
+            admin = { groups: [] };
+            saveAdmin();
+            showAdminLogin(true);
+        });
+
+        adminPanel.addEventListener('submit', e => {
+            e.preventDefault();
+            const group = parseNumbers(adminNumbers.value);
+            const missing = group.filter(n => !students.includes(n));
+            if (group.length < 2) return adminMessage.textContent = '번호를 두 개 이상 적어 주세요. 예: 3, 7';
+            if (missing.length) return adminMessage.textContent = `지금 자리표에 없는 번호입니다: ${missing.join(', ')}`;
+            if (admin.groups.some(old => old.join() === group.join())) return adminMessage.textContent = '이미 있는 규칙입니다.';
+
+            admin.groups.push(group);
+            updateSeparatedPairs();
+            // 지금 책상 배치에서 지킬 수 있는 규칙인지 실제로 섞어 본다
+            if (students.length <= seatElements.length && !generateSeats()) {
+                admin.groups.pop();
+                updateSeparatedPairs();
+                return adminMessage.textContent = '지금 책상 배치에서는 지키기 어려운 규칙이라 추가하지 않았습니다.';
+            }
+            adminMessage.textContent = saveAdmin() ? '' : '이 브라우저에 저장하지 못했습니다.';
+            adminNumbers.value = '';
+            renderAdminRules();
         });
     </script>
 </body>
